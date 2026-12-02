@@ -1,7 +1,7 @@
 {
-  "name": "Órbita: trilha de estudo",
+  "name": "Órbita: estudo contínuo",
   "short_name": "Órbita",
-  "description": "Plataforma de estudo pessoal: de dev full stack a arquiteto de software em 16 meses.",
+  "description": "Plataforma de estudo pessoal contínuo: trilha base e módulos de temas atuais que vão sendo liberados.",
   "lang": "pt-BR",
   "start_url": "./#painel",
   "scope": "./",

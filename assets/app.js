@@ -52,11 +52,11 @@ function go(t) { if (location.hash === "#" + t) render(); else location.hash = t
 
 /* ---------- estado ---------- */
 var KEY = "trilha-kevin-v2";
-function blank() { return { done: {}, custom: [], hide: false, vid: true, courses: {}, notes: {}, log: {}, cards: [], at: {}, tm: {}, exams: {}, sims: [], start: "", profile: { name: "", ctx: "" }, rev: 0, t: 0 }; }
+function blank() { return { done: {}, custom: [], hide: false, vid: true, courses: {}, notes: {}, log: {}, cards: [], at: {}, tm: {}, exams: {}, sims: [], start: "", profile: { name: "", ctx: "" }, mods: { active: ["ia-dev", "appsec", "agentes"], fin: {}, custom: [] }, rev: 0, t: 0 }; }
 function norm(p) { var b = blank(); if (!p) return b; Object.keys(b).forEach(function (k) { if (p[k] != null) b[k] = p[k]; }); return b; }
 var state = blank(), dbDoc = null, saveTimer = null;
 try { var raw = localStorage.getItem(KEY); if (raw) state = norm(JSON.parse(raw)); } catch (e) {}
-function snapshot() { return { done: state.done, custom: state.custom, hide: state.hide, vid: state.vid, courses: state.courses, notes: state.notes, log: state.log, cards: state.cards, at: state.at, tm: state.tm, exams: state.exams, sims: state.sims, start: state.start, profile: state.profile, rev: state.rev, t: state.t }; }
+function snapshot() { return { done: state.done, custom: state.custom, hide: state.hide, vid: state.vid, courses: state.courses, notes: state.notes, log: state.log, cards: state.cards, at: state.at, tm: state.tm, exams: state.exams, sims: state.sims, start: state.start, profile: state.profile, mods: state.mods, rev: state.rev, t: state.t }; }
 function persist() {
   state.t = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {}
@@ -71,12 +71,49 @@ function logDay(k) { return state.log[k] || (state.log[k] = { m: 0, t: 0, s: 0 }
 function allWeeks() { var w = []; PHASES.forEach(function (p) { p.weeks.forEach(function (k) { w.push({ p: p, w: k }); }); }); return w; }
 var TASKS = {};
 allWeeks().forEach(function (x) { x.w.items.forEach(function (it) { TASKS[it.id] = { x: x, it: it }; }); });
+var MODC = ["#e8492a", "#0ea5e9", "#a855f7", "#14b8a6", "#f59e0b", "#ec4899", "#22c55e", "#6366f1"];
+var MODOBJ = {};
+function mweek(mid, n, w) {
+  var wid = mid + "w" + n, mk = function (k, label, min, text, links) { return { id: wid + "d" + k, label: label, min: min, text: text, links: links || [] }; };
+  return { id: wid, n: n, title: w[0], goal: w[1], items: [mk(1, "Estudo", 120, w[2], w[5]), mk(2, "Prática", 150, w[3], w[6]), mk(3, "Entrega", 45, w[4], w[7])] };
+}
+function modDefs() { return CATALOG.concat((state.mods && state.mods.custom) || []); }
+function modDef(id) { var r = null; modDefs().forEach(function (d) { if (d.id === id) r = d; }); return r; }
+function modObj(id) {
+  if (MODOBJ[id]) return MODOBJ[id];
+  var d = modDef(id); if (!d) return null;
+  var i = modDefs().indexOf(d), mid = "m-" + d.id;
+  (d.links || []).forEach(function (l) { L[l[0]] = { k: l[0], t: l[1], u: l[2], lang: "en", cost: "free", cat: "Módulo" }; });
+  var m = { id: mid, key: d.id, mod: true, custom: !!d.custom, color: d.color || MODC[i % MODC.length], title: d.title, short: d.short || d.title, sub: d.sub || "", code: "", weeks: [] };
+  m.weeks = d.weeks.map(function (w, k) { return mweek(mid, k + 1, w); });
+  m.weeks.forEach(function (w) { w.items.forEach(function (it) { TASKS[it.id] = { x: { p: m, w: w }, it: it }; }); });
+  return (MODOBJ[id] = m);
+}
+function activeMods() { return state.mods.active.map(modObj).filter(Boolean); }
+function modState(id) { return state.mods.active.indexOf(id) < 0 ? "locked" : phasePct(modObj(id)) >= 1 ? "done" : "on"; }
+function unlockNext() {
+  var nx = null; modDefs().some(function (d) { if (state.mods.active.indexOf(d.id) < 0) { nx = d; return true; } return false; });
+  if (nx) state.mods.active.push(nx.id);
+  return nx;
+}
+function checkUnlocks() {
+  var fin = state.mods.fin, got = [], changed = false;
+  PHASES.concat(activeMods()).forEach(function (p) {
+    if (fin[p.id] || phasePct(p) < 1) return;
+    fin[p.id] = 1; changed = true;
+    var nx = unlockNext(); if (nx) got.push(nx.title);
+  });
+  if (!changed) return;
+  persist();
+  if (got.length) setTimeout(function () { toast("Novo módulo liberado: " + got.join(", ")); }, 1100);
+  else setTimeout(function () { toast("Catálogo zerado. Crie um módulo novo com o Claude."); }, 1100);
+}
 function countIds(ids) { var c = 0; ids.forEach(function (i) { if (state.done[i]) c++; }); return c; }
 function weekIds(w) { return w.items.map(function (i) { return i.id; }); }
-function phaseIds(p) { var a = []; p.weeks.forEach(function (w) { a = a.concat(weekIds(w)); }); return a.concat(gateIds(p)); }
+function phaseIds(p) { var a = []; p.weeks.forEach(function (w) { a = a.concat(weekIds(w)); }); return p.mod ? a : a.concat(gateIds(p)); }
 var EN_MONTHS = 16;
 function enIds() { var a = []; for (var i = 1; i <= EN_MONTHS; i++) a.push("enm" + i); return a; }
-function everyId() { var a = []; PHASES.forEach(function (p) { a = a.concat(phaseIds(p)); }); return a.concat(enIds()); }
+function everyId() { var a = []; PHASES.concat(activeMods()).forEach(function (p) { a = a.concat(phaseIds(p)); }); return a.concat(enIds()); }
 function phasePct(p) { var ids = phaseIds(p); return ids.length ? countIds(ids) / ids.length : 0; }
 function currentWeek() { var r = null; allWeeks().some(function (x) { if (countIds(weekIds(x.w)) < x.w.items.length) { r = x; return true; } return false; }); return r; }
 function nextTasks(n) {
@@ -105,7 +142,7 @@ function toggle(id, on) {
   var prev = xp();
   if (on) { state.done[id] = 1; state.at[id] = ymd(); logDay(ymd()).t++; toast("+20 XP"); }
   else { delete state.done[id]; var k = state.at[id]; if (k && state.log[k] && state.log[k].t > 0) state.log[k].t--; delete state.at[id]; }
-  persist(); refreshAll();
+  persist(); if (on) checkUnlocks(); refreshAll();
   if (on) { var els = document.querySelectorAll('[data-cb="' + id + '"]'); for (var i = 0; i < els.length; i++) els[i].classList.add("pop"); afterGain(prev); }
 }
 
@@ -124,11 +161,11 @@ var NODO = /\bprova\b|simulado|agende|pergunte ao rh|confirme/i;
 function kindOf(it) { if (NODO.test(it.text)) return "guiar"; return DOIT.test(it.text) ? "fazer" : "guiar"; }
 var MODES = {
   resumo: ["Resumo para ouvir", "Explique o tema desta tarefa em até 150 palavras, em linguagem falada e simples, como se estivesse me contando em um vídeo curto. Sem listas, sem markdown."],
-  explicar: ["Explicar", "Explique em português, para quem já programa, o que é isto e por que importa para um arquiteto. Seja direto: o conceito em poucas frases, um exemplo prático no meu projeto-âncora e 3 erros comuns."],
+  explicar: ["Explicar", "Explique em português, para quem já programa, o que é isto e por que importa no dia a dia de um dev experiente. Seja direto: o conceito em poucas frases, um exemplo prático no meu projeto-âncora e 3 erros comuns."],
   guiar: ["Guiar passo a passo", "Me guie para fazer esta tarefa hoje: pré-requisitos, passos numerados com os comandos, como conferir que deu certo e, se envolver nuvem, como evitar custo surpresa."],
   fazer: ["Fazer para mim", "Faça o que puder desta tarefa por mim e entregue o resultado pronto para copiar (texto, código, configuração). Diga com clareza o que ainda preciso fazer na minha conta ou na minha máquina."],
   cartas: ["Gerar cartas de revisão", "Crie 5 flashcards sobre o tema desta tarefa, focados no que mais cai em prova e entrevista. Use exatamente este formato, um par por bloco, sem numeração e sem markdown:\nP: pergunta curta\nR: resposta em até 3 frases\n\nNão escreva nada antes nem depois dos blocos."],
-  quiz: ["Testar meu conhecimento","Faça 5 perguntas de múltipla escolha sobre o tema desta tarefa, no nível de uma entrevista para arquiteto. Coloque o gabarito com uma explicação curta no final, depois de uma linha separadora."]
+  quiz: ["Testar meu conhecimento","Faça 5 perguntas de múltipla escolha sobre o tema desta tarefa, no nível de uma entrevista técnica para vaga sênior. Coloque o gabarito com uma explicação curta no final, depois de uma linha separadora."]
 };
 var RULES = "Responda em português do Brasil, sem enrolação. Não invente links, preços, versões nem comandos de que não tenha certeza; se tiver dúvida, diga.";
 function ctxFor(id) {
@@ -455,6 +492,8 @@ function renderPainel(root) {
   else {
     var ul = h("ul", { class: "items" });
     nt.forEach(function (o) { ul.appendChild(taskRow(o.it, { crumb: o.x.p.short + ", semana " + o.x.w.n + ": " + o.x.w.title })); });
+    var mo = null; activeMods().some(function (m) { var fo = firstOpen(m); if (!fo) return false; fo.w.items.some(function (it) { if (!state.done[it.id]) { mo = { x: fo, it: it }; return true; } return false; }); return !!mo; });
+    if (mo) ul.appendChild(taskRow(mo.it, { crumb: "Módulo " + mo.x.p.short + ", semana " + mo.x.w.n + ": " + mo.x.w.title }));
     mission.appendChild(ul);
     mission.appendChild(h("div", { class: "row", style: "margin-top:12px" }, [
       h("button", { class: "btn solid", type: "button", text: "Abrir a semana", onclick: function () { ui.phase = PHASES.indexOf(nt[0].x.p); ui.openWeek = nt[0].x.w.id; go("trilha"); } }),
@@ -484,6 +523,12 @@ function renderPainel(root) {
   });
   if (!any) cl.appendChild(h("p", { class: "muted small", text: "Escolha o curso obrigatório de cada fase na Trilha." }));
   side.appendChild(cl);
+  var mp = h("section", { class: "panel" }, [h("div", { class: "rk" }, [h("h2", { style: "margin:0", text: "Módulos atuais" }), h("a", { class: "small", href: "#trilha", onclick: function (e) { e.preventDefault(); ui.phase = "cat"; go("trilha"); }, text: "Ver todos" })])]);
+  activeMods().forEach(function (m) {
+    var pc = Math.round(phasePct(m) * 100);
+    mp.appendChild(h("button", { class: "cprog mrow", type: "button", onclick: function () { ui.phase = m.key; go("trilha"); } }, [h("div", { class: "row small", style: "justify-content:space-between;flex-wrap:nowrap" }, [h("span", { class: "ell", text: m.title }), h("span", { class: "muted", text: pc + "%" })]), h("div", { class: "rbar" }, [h("i", { style: "width:" + pc + "%;background:" + m.color })])]));
+  });
+  side.appendChild(mp);
   dash.appendChild(side);
   root.appendChild(dash);
 
@@ -506,29 +551,47 @@ function ring(pc, color) {
 function renderTrilha(root) {
   if (ui.phase == null) { var c = currentWeek(); ui.phase = c ? PHASES.indexOf(c.p) : PHASES.length - 1; }
   root.appendChild(h("h1", { class: "page-h", text: "Trilha" }));
-  root.appendChild(h("p", { class: "lead", text: "Seis fases. Cada uma fecha quando você cumpre as semanas e os requisitos obrigatórios: o curso escolhido e, nas fases de certificação, a prova." }));
-  var bar = h("div", { class: "pbar", role: "group", "aria-label": "Fases" });
+  root.appendChild(h("p", { class: "lead", text: "A trilha base tem seis fases, cada uma fecha com as semanas e os requisitos (curso e, quando houver, a prova). Ao lado ficam os módulos de temas atuais: cada fase ou módulo que você conclui libera mais um." }));
+  var bar = h("div", { class: "pbar", role: "group", "aria-label": "Fases e módulos" });
+  bar.appendChild(h("span", { class: "pdiv", text: "Base" }));
   PHASES.forEach(function (p, i) {
     var b = h("button", { class: "pbtn", type: "button", "aria-pressed": ui.phase === i ? "true" : "false", style: "--c:" + p.color }, [h("i"), p.short, h("small", { text: Math.round(phasePct(p) * 100) + "%" })]);
     b.addEventListener("click", function () { ui.phase = i; ui.openWeek = null; render(); });
     bar.appendChild(b);
   });
   root.appendChild(bar);
+  bar = h("div", { class: "pbar pbar2", role: "group", "aria-label": "Módulos atuais" });
+  bar.appendChild(h("span", { class: "pdiv", text: "Atuais" }));
+  activeMods().forEach(function (m) {
+    var b = h("button", { class: "pbtn", type: "button", "aria-pressed": ui.phase === m.key ? "true" : "false", style: "--c:" + m.color }, [h("i"), m.short, h("small", { text: Math.round(phasePct(m) * 100) + "%" })]);
+    b.addEventListener("click", function () { ui.phase = m.key; ui.openWeek = null; render(); });
+    bar.appendChild(b);
+  });
+  bar.appendChild(h("button", { class: "pbtn more", type: "button", "aria-pressed": ui.phase === "cat" ? "true" : "false", text: "+ Mais módulos", onclick: function () { ui.phase = "cat"; render(); } }));
+  root.appendChild(bar);
+  if (ui.phase === "cat") { renderCatalog(root); return; }
+  if (typeof ui.phase === "string" && !modObj(ui.phase)) ui.phase = 0;
 
-  var p = PHASES[ui.phase], cw = currentWeek(), pc = phasePct(p), mins = 0, gi = gateIds(p);
+  var isMod = typeof ui.phase === "string", p = isMod ? modObj(ui.phase) : PHASES[ui.phase], cw = isMod ? firstOpen(p) : currentWeek(), pc = phasePct(p), mins = 0, gi = gateIds(p);
   p.weeks.forEach(function (w) { w.items.forEach(function (it) { mins += it.min; }); });
   var hero = h("section", { class: "phero", style: "--c:" + p.color }, [
-    h("div", { class: "ph-txt" }, [h("p", { class: "kick", text: "Fase " + ui.phase + " de " + (PHASES.length - 1) + ", estrela " + p.code }), h("h2", { text: p.title.replace(/^Fase \d+: /, "") }), h("p", { class: "muted", text: p.sub })]),
+    h("div", { class: "ph-txt" }, [h("p", { class: "kick", text: isMod ? (p.custom ? "Módulo criado com o Claude" : "Módulo atual") : "Trilha base, fase " + ui.phase + " de " + (PHASES.length - 1) + ", estrela " + p.code }), h("h2", { text: p.title.replace(/^Fase \d+: /, "") }), h("p", { class: "muted", text: p.sub })]),
     h("div", { class: "ph-ring" }, [ring(pc, p.color), h("b", { text: Math.round(pc * 100) + "%" })]),
     h("dl", { class: "ph-stats" }, [
       h("div", null, [h("dt", { text: "Semanas" }), h("dd", { text: String(p.weeks.length) })]),
       h("div", null, [h("dt", { text: "Horas planejadas" }), h("dd", { text: Math.round(mins / 60) + " h" })]),
-      h("div", null, [h("dt", { text: "Requisitos" }), h("dd", { text: gi.length ? countIds(gi) + "/" + gi.length : "nenhum" })])
+      isMod ? h("div", null, [h("dt", { text: "Tarefas" }), h("dd", { text: countIds(phaseIds(p)) + "/" + phaseIds(p).length })]) : h("div", null, [h("dt", { text: "Requisitos" }), h("dd", { text: gi.length ? countIds(gi) + "/" + gi.length : "nenhum" })])
     ])
   ]);
   root.appendChild(hero);
   if (p.note) root.appendChild(h("p", { class: "pnote", text: p.note }));
-  renderGate(root, p, ui.phase);
+  if (isMod) root.appendChild(h("div", { class: "row", style: "margin-top:12px" }, [
+    h("span", { class: "muted small", text: "Concluir este módulo libera o próximo do catálogo." }),
+    h("button", { class: "btn sm", type: "button", text: "Tirar da minha lista", onclick: function () {
+      if (!confirmOnce("rm-" + p.key)) return;
+      state.mods.active = state.mods.active.filter(function (k) { return k !== p.key; }); persist(); ui.phase = "cat"; toast("Módulo guardado no catálogo"); render();
+    } })]));
+  else renderGate(root, p, ui.phase);
 
   var tools = h("div", { class: "row tools" });
   var lab = h("label", { class: "row small muted", style: "cursor:pointer" });
@@ -715,6 +778,77 @@ function renderGate(root, p, pi) {
   SLOTS.forEach(function (s) { if (s.ph === pi) sec.appendChild(courseReq(s)); });
   Object.keys(EXAMPH).forEach(function (e) { if (EXAMPH[e] === pi) sec.appendChild(examReq(e)); });
   root.appendChild(sec);
+}
+
+function firstOpen(p) { var r = null; p.weeks.some(function (w) { if (countIds(weekIds(w)) < w.items.length) { r = { p: p, w: w }; return true; } return false; }); return r; }
+var CONFIRM = {};
+function confirmOnce(k) { if (CONFIRM[k] && Date.now() - CONFIRM[k] < 4000) { delete CONFIRM[k]; return true; } CONFIRM[k] = Date.now(); toast("Clique de novo para confirmar"); return false; }
+function modHours(d) { var m = modObj(d.id), t = 0; m.weeks.forEach(function (w) { w.items.forEach(function (it) { t += it.min; }); }); return Math.round(t / 60); }
+function renderCatalog(root) {
+  var head = h("div", { class: "gate-h", style: "margin-top:18px" }, [h("h2", { class: "sec", style: "margin:0", text: "Módulos atuais" }),
+    h("span", { class: "muted small", text: activeMods().length + " na sua lista, " + modDefs().filter(function (d) { return state.mods.active.indexOf(d.id) < 0; }).length + " para liberar" })]);
+  root.appendChild(head);
+  root.appendChild(h("p", { class: "muted", style: "max-width:70ch", text: "Temas que valem estudar além da trilha base. Você começa com três. Cada fase da trilha ou módulo que você conclui libera o próximo da fila; se não quiser esperar, adicione agora. Quando a fila acabar, peça um módulo novo ao Claude." }));
+  var grid = h("div", { class: "mgrid" });
+  modDefs().forEach(function (d, i) {
+    var st = modState(d.id), m = modObj(d.id), pc = st === "locked" ? 0 : phasePct(m);
+    var card = h("div", { class: "mcard " + st, style: "--c:" + m.color }, [
+      h("div", { class: "row small", style: "justify-content:space-between" }, [h("span", { class: "mtag", text: st === "done" ? "Concluído" : st === "on" ? "Na sua lista" : d.custom ? "Criado com o Claude" : "Na fila" }), h("span", { class: "muted", text: m.weeks.length + " semanas, " + modHours(d) + " h" })]),
+      h("b", { class: "mt", text: d.title }),
+      h("p", { class: "muted small", style: "margin:0", text: d.sub }),
+      st === "locked" ? null : h("div", { class: "rbar" }, [h("i", { style: "width:" + Math.round(pc * 100) + "%;background:" + m.color })]),
+      h("div", { class: "row", style: "margin-top:auto;padding-top:8px" }, st === "locked"
+        ? [h("button", { class: "btn sm", type: "button", text: "Adicionar agora", onclick: function () { state.mods.active.push(d.id); persist(); ui.phase = d.id; toast("Adicionado à sua lista"); render(); } })]
+        : [h("button", { class: "btn sm solid", type: "button", text: st === "done" ? "Rever" : "Abrir", onclick: function () { ui.phase = d.id; render(); } })])
+    ]);
+    grid.appendChild(card);
+  });
+  root.appendChild(grid);
+
+  var g = ui.modgen || (ui.modgen = { topic: "" });
+  var box = h("section", { class: "panel", style: "margin-top:22px" }, [h("h2", { text: "Criar um módulo com o Claude" }),
+    h("p", { class: "muted small", text: "Diga o tema (ex.: Go para APIs, Kafka Streams, acessibilidade, WebAssembly) ou deixe em branco para o Claude sugerir algo atual que combine com você e ainda não esteja na lista." })]);
+  var inp = h("input", { type: "text", id: "mod-topic", maxlength: "120", placeholder: "Tema do módulo (opcional)" }); inp.value = g.topic || "";
+  inp.addEventListener("input", function () { g.topic = inp.value; });
+  box.appendChild(h("div", { class: "form" }, [inp, h("button", { class: "btn solid", type: "button", disabled: g.busy ? "disabled" : null, text: g.busy ? "Criando..." : "Criar módulo", onclick: function () { genModule(inp.value.trim()); } })]));
+  if (g.err) box.appendChild(h("p", { class: "muted small", role: "alert", text: g.err }));
+  root.appendChild(box);
+}
+function cleanLinks(arr, mid) {
+  var out = [];
+  (Array.isArray(arr) ? arr : []).forEach(function (l, i) {
+    if (!l || typeof l.u !== "string" || !/^https:\/\/[^\s]+$/.test(l.u) || out.length >= 3) return;
+    out.push([mid + "-l" + i + "-" + Math.random().toString(36).slice(2, 6), String(l.t || l.u).slice(0, 60), l.u]);
+  });
+  return out;
+}
+function genModule(topic) {
+  var g = ui.modgen; if (g.busy) return;
+  g.busy = true; g.err = ""; refreshAll();
+  var have = modDefs().map(function (d) { return d.title; }).join("; ");
+  var prompt = "Crie um módulo de estudo curto, em português do Brasil, para um dev. Contexto: " + profileCtx() + "\n" +
+    (topic ? "Tema: " + topic + "." : "Escolha você um tema técnico atual, com demanda real no mercado hoje, que combine com o contexto e que NÃO esteja nesta lista: " + have + ".") +
+    "\nDe 3 a 4 semanas, cerca de 5 horas por semana. Cada semana tem: estudo (o que ler ou assistir), prática (o que construir) e entrega (o que fica pronto e é verificável). Seja concreto, sem enrolação." +
+    "\nLinks: só documentação oficial ou repositório oficial que você tem certeza que existe; na dúvida, deixe a lista vazia." +
+    '\nResponda APENAS com JSON neste formato: {"title":"até 45 caracteres","short":"até 16 caracteres","sub":"uma frase","weeks":[{"title":"","goal":"","estudo":"","pratica":"","entrega":"","links":[{"t":"nome","u":"https://..."}]}]}';
+  getSampler().then(function (smp) {
+    if (!smp) throw { code: "no_ai" };
+    return smp.json(prompt, { cache: false, modelTier: "default" });
+  }).then(function (j) {
+    if (!j || !Array.isArray(j.weeks) || !j.weeks.length || !j.title) throw { code: "invalid_json" };
+    var id = "c" + Date.now().toString(36), links = [];
+    var weeks = j.weeks.slice(0, 6).map(function (w, k) {
+      var ls = cleanLinks(w.links, id + "w" + k); links = links.concat(ls);
+      var keys = ls.map(function (l) { return l[0]; });
+      var t = function (x, n) { return String(x || "").slice(0, n); };
+      return [t(w.title, 80) || "Semana " + (k + 1), t(w.goal, 160), t(w.estudo, 500), t(w.pratica, 500), t(w.entrega, 300), keys, [], []];
+    });
+    var def = { id: id, custom: true, title: String(j.title).slice(0, 60), short: String(j.short || j.title).slice(0, 20), sub: String(j.sub || "").slice(0, 200), weeks: weeks, links: links };
+    state.mods.custom.push(def); state.mods.active.push(id); persist();
+    g.busy = false; g.topic = ""; ui.phase = id; toast("Módulo criado: " + def.title); render();
+  }).catch(function (e) {
+    g.busy = false; g.err = e && e.code === "no_ai" ? NO_AI : errMsg(e); refreshAll();
+  });
 }
 
 /* ---------- Foco ---------- */
@@ -1044,7 +1178,7 @@ var EXAMDEF = {
   saa: { name: "AWS SAA-C03", pass: 72, doms: ["Segurança", "Resiliência", "Desempenho", "Custo"], ctx: "prova AWS Certified Solutions Architect Associate (SAA-C03): questões de cenário no estilo da prova, distribuídas pelos domínios com os pesos oficiais (segurança 30%, resiliência 26%, desempenho 24%, custo 20%)" },
   tfa: { name: "Terraform Associate", pass: 70, doms: ["Conceitos de IaC", "Terraform CLI e fluxo", "Configuração HCL", "Módulos e state", "HCP Terraform"], ctx: "prova HashiCorp Certified Terraform Associate (004)" },
   cka: { name: "CKA (teoria)", pass: 66, doms: ["Cluster e instalação", "Workloads e scheduling", "Serviços e rede", "Armazenamento", "Troubleshooting"], ctx: "conteúdo da prova CKA. A prova real é prática; aqui são questões conceituais e de comandos kubectl, com o comando certo entre as alternativas" },
-  sd: { name: "Arquitetura e system design", pass: 70, doms: ["Escalabilidade", "Dados e consistência", "Mensageria", "Disponibilidade", "Trade-offs"], ctx: "entrevista para arquiteto de software: padrões (Saga, Outbox, CQRS), DDD, system design e trade-offs" }
+  sd: { name: "Arquitetura e system design", pass: 70, doms: ["Escalabilidade", "Dados e consistência", "Mensageria", "Disponibilidade", "Trade-offs"], ctx: "entrevista sênior de system design: padrões (Saga, Outbox, CQRS), DDD, system design e trade-offs" }
 };
 function genSim(exam, n) {
   var def = EXAMDEF[exam], ctl = new AbortController();
@@ -1250,7 +1384,7 @@ function paceBox() {
     box.appendChild(h("div", { class: "row", style: "margin-top:8px" }, [h("button", { class: "btn sm solid", type: "button", text: "Plano de recuperação com o Claude", disabled: ui.out.pace && ui.out.pace.busy ? "disabled" : null, onclick: function () {
       var rest = [], aw = allWeeks();
       for (var i = p.idx; i < Math.min(aw.length, p.idx + 4); i++) aw[i].w.items.forEach(function (it) { if (!state.done[it.id]) rest.push("Semana " + aw[i].w.n + " (" + aw[i].w.title + "), " + it.label + ", " + it.min + " min: " + it.text.slice(0, 140)); });
-      runSample("pace", "Estou " + (-p.diff) + " semana(s) atrasado numa trilha de estudos de 16 meses para virar arquiteto de software (estudo cerca de 6 h por semana). Estas são as tarefas pendentes das próximas semanas:\n" + rest.join("\n") + "\n\nMonte um plano curto para recuperar o atraso em 2 a 4 semanas sem aumentar muito as horas: o que juntar, o que pular sem perda real (diga por quê), o que nunca pular (práticas e simulados) e a ordem. Português do Brasil, direto, no máximo 200 palavras, sem markdown pesado.");
+      runSample("pace", "Estou " + (-p.diff) + " semana(s) atrasado na minha trilha de estudos (estudo cerca de 6 h por semana). Estas são as tarefas pendentes das próximas semanas:\n" + rest.join("\n") + "\n\nMonte um plano curto para recuperar o atraso em 2 a 4 semanas sem aumentar muito as horas: o que juntar, o que pular sem perda real (diga por quê), o que nunca pular (práticas e simulados) e a ordem. Português do Brasil, direto, no máximo 200 palavras, sem markdown pesado.");
     } })]));
     var ob = outBox("pace"); if (ob) box.appendChild(ob);
   }
@@ -1266,7 +1400,7 @@ function weekSummary(root) {
   root.appendChild(dl);
   root.appendChild(h("div", { class: "row", style: "margin-top:12px" }, [h("button", { class: "btn solid", type: "button", text: "Gerar post para o LinkedIn", disabled: (ui.out.post && ui.out.post.busy) || !s.done.length ? "disabled" : null, onclick: function () {
     var items = s.done.slice(0, 15).map(function (t) { return "- " + t.x.p.short + ", " + t.x.w.title + ": " + t.it.text.slice(0, 160); }).join("\n");
-    runSample("post", "Escreva um post de LinkedIn em português do Brasil, em primeira pessoa, sobre a minha semana de estudos na trilha de dev full stack para arquiteto de software.\nO que fiz nesta semana:\n" + items + "\nNúmeros: " + fmtMin(s.m) + " de foco, " + s.t + " tarefas, " + s.r + " cartas revisadas.\nRegras: 120 a 180 palavras; comece com uma frase concreta sobre algo que aprendi ou errei, não com clichê; um aprendizado específico e útil para outros devs; tom de conversa, sem autopromoção; sem emoji, sem hashtags em excesso (no máximo 3 no fim), sem travessão; termine com uma pergunta simples para os leitores. Devolva só o texto do post.");
+    runSample("post", "Escreva um post de LinkedIn em português do Brasil, em primeira pessoa, sobre a minha semana de estudos.\nO que fiz nesta semana:\n" + items + "\nNúmeros: " + fmtMin(s.m) + " de foco, " + s.t + " tarefas, " + s.r + " cartas revisadas.\nRegras: 120 a 180 palavras; comece com uma frase concreta sobre algo que aprendi ou errei, não com clichê; um aprendizado específico e útil para outros devs; tom de conversa, sem autopromoção; sem emoji, sem hashtags em excesso (no máximo 3 no fim), sem travessão; termine com uma pergunta simples para os leitores. Devolva só o texto do post.");
   } })]));
   if (!s.done.length) root.appendChild(h("p", { class: "muted small", text: "Conclua tarefas nesta semana para gerar o post." }));
   var ob = outBox("post"); if (ob) root.appendChild(ob);
@@ -1349,7 +1483,7 @@ function enSection(root) {
 }
 
 /* ---------- Ajustes ---------- */
-var DEFAULT_CTX = "sou desenvolvedor full stack (Node/NestJS, C#/.NET, React, PostgreSQL, Docker), com cerca de 2 anos de experiência, seguindo uma trilha de 16 meses para virar arquiteto de software. Projeto-âncora: mini-plataforma B2B de pedidos.";
+var DEFAULT_CTX = "sou desenvolvedor full stack (Node/NestJS, C#/.NET, React, PostgreSQL, Docker), com cerca de 2 anos de experiência, estudando de forma contínua: uma trilha base de engenharia e cloud e módulos de temas atuais. Projeto-âncora: mini-plataforma B2B de pedidos.";
 function profileCtx() { return (state.profile && state.profile.ctx || "").trim() || DEFAULT_CTX; }
 var INSTALL = null;
 addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); INSTALL = e; renderRank(); if (curTab() === "ajustes") refreshAll(); });
@@ -1469,6 +1603,7 @@ try {
 } catch (e) {}
 if (typeof T.left !== "number" || T.left <= 0) T.left = T.dur[T.mode] * 60000;
 if (T.run && Date.now() >= T.end) complete(true);
+checkUnlocks();
 render();
 
 /* ---------- sincronização opcional (privada por pessoa) ---------- */
