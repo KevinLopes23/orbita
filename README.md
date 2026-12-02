@@ -4,9 +4,9 @@
 
 # Órbita
 
-**Plataforma de estudo pessoal contínuo: uma trilha base e módulos de temas atuais que vão sendo liberados conforme você conclui.**
+**Plataforma de estudo pessoal com um plano de 365 dias: você abre o app e ele diz exatamente o que estudar hoje.**
 
-A trilha base tem seis fases (cloud, arquitetura, infra, sistemas distribuídos), cada uma uma estrela no mapa, que fecha quando você cumpre as semanas e os requisitos: o curso obrigatório e, nas fases de certificação, a prova. Ao lado ficam os **módulos atuais**: IA no dia a dia do dev, segurança, agentes e MCP, .NET e Node atuais, front moderno, testes, dados e mais. Cada fase ou módulo concluído libera o próximo, e quando a fila acaba o Claude cria um módulo novo sobre o tema que você pedir.
+Cada dia é uma sessão de estudo com tarefa, tempo, vídeos e leituras, sempre em ordem, do Dia 1 ao Dia 365. A trilha base (cloud com AWS, arquitetura, infra e Kubernetes, sistemas distribuídos) vem intercalada com módulos de temas atuais: IA no dia a dia do dev, segurança, agentes e MCP, .NET e Node atuais, front moderno, testes, dados, platform engineering e mais. Nada fica solto. Depois do Dia 365, o Claude monta os próximos dias sobre o tema que você pedir.
 
 [**Abrir o Órbita**](https://kevinlopes23.github.io/orbita/) · funciona no navegador, instala como app e roda offline
 
@@ -18,28 +18,27 @@ A trilha base tem seis fases (cloud, arquitetura, infra, sistemas distribuídos)
 
 | | |
 |---|---|
-| **Painel** | Mapa estelar das seis fases com o progresso de cada uma, missão do dia, contagem para a próxima prova, sequência de dias, alerta de ritmo e um observatório das últimas 20 semanas. |
-| **Trilha** | Semanas com tarefas do dia, vídeos e leituras, agenda da semana (.csv e Google Agenda). No topo de cada fase, o bloco **Para concluir esta fase**: escolha o curso obrigatório entre opções da Udemy bem avaliadas (áudio em português ou inglês com legenda), acompanhe o progresso e marque a prova. |
-| **Módulos atuais** | Catálogo de temas atuais em módulos de 3 a 4 semanas (estudo, prática e entrega). Você começa com três, libera mais conforme conclui, pode adicionar na hora ou pedir ao Claude um módulo novo. |
+| **Painel** | **Dia N de 365** em destaque com o que fazer hoje, os próximos dias, alerta de ritmo, data prevista do Dia 365, contagem para a próxima prova e o mapa estelar das fases. |
+| **Plano (Trilha)** | Os 365 dias agrupados por semana, com uma faixa de 365 quadrados que mostra o ano inteiro. Cada fase da trilha base abre com os **requisitos para concluir**: o curso obrigatório (opções da Udemy em português ou inglês com legenda) e, nas fases de certificação, a prova. Agenda da semana em .csv e Google Agenda. |
+| **Módulos atuais** | Temas atuais em blocos de 3 a 4 semanas (estudo, prática e entrega), já encaixados no plano entre as semanas da trilha base, sem atrasar as provas. |
 | **Foco** | Pomodoro ligado à tarefa, que soma no seu tempo de estudo. |
 | **Revisão** | Cartas de repetição espaçada, inclusive geradas pelo Claude a partir das suas notas e dos erros do simulado. |
 | **Simulado** | Prova cronometrada no estilo AWS SAA-C03, Terraform Associate, CKA ou System Design, com nota por domínio. |
 | **Inglês** | Entrevista técnica em inglês com o Claude, por texto ou voz, com feedback no final. |
 | **Biblioteca** | Livros, cursos, canais e documentação da trilha, com selo de idioma e preço. |
-| **Ajustes** | Seu nome, um parágrafo sobre você (vai junto em todo pedido ao Claude), chave da API, backup em .json e listas próprias. |
+| **Ajustes** | Seu nome, quantos dias por semana você estuda (calcula atraso e data do Dia 365), um parágrafo sobre você para o Claude, chave da API, backup em .json e listas próprias. |
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/modulos.png" alt="Catálogo de módulos atuais"></td>
-<td width="50%"><img src="docs/screenshots/modulo.png" alt="Um módulo atual aberto"></td>
+<td width="50%"><img src="docs/screenshots/trilha.png" alt="Plano de 365 dias com a faixa do ano"></td>
+<td width="50%"><img src="docs/screenshots/modulo.png" alt="Semana de um módulo com o dia de hoje destacado"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/trilha.png" alt="Trilha com o resumo da fase"></td>
+<td width="50%"><img src="docs/screenshots/painel-claro.png" alt="Painel no tema claro"></td>
 <td width="50%"><img src="docs/screenshots/requisitos.png" alt="Requisitos da fase com opções de curso"></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/painel-claro.png" alt="Painel no tema claro"></td>
-<td><img src="docs/screenshots/ajustes.png" alt="Ajustes com perfil e conexão do Claude"></td>
+<td colspan="2"><img src="docs/screenshots/ajustes.png" alt="Ajustes com perfil, ritmo e conexão do Claude"></td>
 </tr>
 </table>
 
@@ -85,13 +84,13 @@ python -m http.server 8080
 index.html            página e casca
 assets/app.css        visual (tema claro e escuro)
 assets/data.js        trilha base: fases, semanas, tarefas, biblioteca
-assets/modules.js     catálogo dos módulos atuais
+assets/modules.js     módulos de temas atuais (entram no plano)
 assets/app.js         lógica: progresso, cursos, simulado, foco, revisão, IA
 manifest.webmanifest  dados do app instalável
 sw.js                 cache para funcionar offline
 ```
 
-Para adicionar um módulo fixo, inclua no `CATALOG` de `assets/modules.js`. Para mudar a trilha base, edite `assets/data.js`.
+O plano é montado sozinho: as semanas da trilha base (`assets/data.js`) e as dos módulos (`CATALOG` em `assets/modules.js`) são intercaladas e numeradas de 1 a 365. Para trocar um tema, edite o módulo; o plano se renumera.
 
 ## Publicação
 

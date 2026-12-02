@@ -2,7 +2,7 @@
 var SPEC = ["#ff5a36", "#f08c00", "#d4a800", "#2fb380", "#3b82f6", "#8b5cf6"];
 var SPECCLS = ["M", "K", "G", "F", "A", "B"];
 var CODE = ["Antares", "Arcturus", "Capella", "Procyon", "Sirius", "Rigel"];
-var SHORT = ["Preparação", "Cloud AWS", "Arquitetura", "Infra e K8s", "Distribuídos e IA", "Decisão da pós"];
+var SHORT = ["Preparação", "Cloud AWS", "Arquitetura", "Infra e K8s", "Distribuídos e IA", "Fechamento"];
 PHASES.forEach(function (p, i) { p.color = SPEC[i]; p.short = SHORT[i]; p.code = CODE[i]; p.cls = SPECCLS[i]; });
 
 var RANKS = [[0, "Cadete"], [200, "Piloto"], [600, "Navegador"], [1400, "Comandante"], [2800, "Almirante"], [5000, "Astrônomo-chefe"]];
@@ -52,11 +52,11 @@ function go(t) { if (location.hash === "#" + t) render(); else location.hash = t
 
 /* ---------- estado ---------- */
 var KEY = "trilha-kevin-v2";
-function blank() { return { done: {}, custom: [], hide: false, vid: true, courses: {}, notes: {}, log: {}, cards: [], at: {}, tm: {}, exams: {}, sims: [], start: "", profile: { name: "", ctx: "" }, mods: { active: ["ia-dev", "appsec", "agentes"], fin: {}, custom: [] }, rev: 0, t: 0 }; }
+function blank() { return { done: {}, custom: [], hide: false, vid: true, courses: {}, notes: {}, log: {}, cards: [], at: {}, tm: {}, exams: {}, sims: [], start: "", profile: { name: "", ctx: "" }, mods: { custom: [] }, perWeek: 5, rev: 0, t: 0 }; }
 function norm(p) { var b = blank(); if (!p) return b; Object.keys(b).forEach(function (k) { if (p[k] != null) b[k] = p[k]; }); return b; }
 var state = blank(), dbDoc = null, saveTimer = null;
 try { var raw = localStorage.getItem(KEY); if (raw) state = norm(JSON.parse(raw)); } catch (e) {}
-function snapshot() { return { done: state.done, custom: state.custom, hide: state.hide, vid: state.vid, courses: state.courses, notes: state.notes, log: state.log, cards: state.cards, at: state.at, tm: state.tm, exams: state.exams, sims: state.sims, start: state.start, profile: state.profile, mods: state.mods, rev: state.rev, t: state.t }; }
+function snapshot() { return { done: state.done, custom: state.custom, hide: state.hide, vid: state.vid, courses: state.courses, notes: state.notes, log: state.log, cards: state.cards, at: state.at, tm: state.tm, exams: state.exams, sims: state.sims, start: state.start, profile: state.profile, mods: state.mods, perWeek: state.perWeek, rev: state.rev, t: state.t }; }
 function persist() {
   state.t = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {}
@@ -68,7 +68,7 @@ function persist() {
 function logDay(k) { return state.log[k] || (state.log[k] = { m: 0, t: 0, s: 0 }); }
 
 /* ---------- dados derivados ---------- */
-function allWeeks() { var w = []; PHASES.forEach(function (p) { p.weeks.forEach(function (k) { w.push({ p: p, w: k }); }); }); return w; }
+function allWeeks() { if (BLOCKS && BLOCKS.length) return BLOCKS; var w = []; PHASES.forEach(function (p) { p.weeks.forEach(function (k) { w.push({ p: p, w: k }); }); }); return w; }
 var TASKS = {};
 allWeeks().forEach(function (x) { x.w.items.forEach(function (it) { TASKS[it.id] = { x: x, it: it }; }); });
 var MODC = ["#e8492a", "#0ea5e9", "#a855f7", "#14b8a6", "#f59e0b", "#ec4899", "#22c55e", "#6366f1"];
@@ -89,25 +89,51 @@ function modObj(id) {
   m.weeks.forEach(function (w) { w.items.forEach(function (it) { TASKS[it.id] = { x: { p: m, w: w }, it: it }; }); });
   return (MODOBJ[id] = m);
 }
-function activeMods() { return state.mods.active.map(modObj).filter(Boolean); }
-function modState(id) { return state.mods.active.indexOf(id) < 0 ? "locked" : phasePct(modObj(id)) >= 1 ? "done" : "on"; }
-function unlockNext() {
-  var nx = null; modDefs().some(function (d) { if (state.mods.active.indexOf(d.id) < 0) { nx = d; return true; } return false; });
-  if (nx) state.mods.active.push(nx.id);
-  return nx;
-}
-function checkUnlocks() {
-  var fin = state.mods.fin, got = [], changed = false;
-  PHASES.concat(activeMods()).forEach(function (p) {
-    if (fin[p.id] || phasePct(p) < 1) return;
-    fin[p.id] = 1; changed = true;
-    var nx = unlockNext(); if (nx) got.push(nx.title);
+function activeMods() { return modDefs().map(function (d) { return modObj(d.id); }).filter(Boolean); }
+
+/* ---------- plano de 365 dias ---------- */
+var YEAR = 365, BLOCKS = [], PLAN = [];
+function buildPlan() {
+  var base = [], mods = [], seq = [], mi = 0;
+  PHASES.forEach(function (p) { p.weeks.forEach(function (w) { base.push({ p: p, w: w }); }); });
+  CATALOG.forEach(function (d) { var m = modObj(d.id); m.weeks.forEach(function (w) { mods.push({ p: m, w: w }); }); });
+  var closing = base.filter(function (b) { return b.p.id === "p5"; }), core = base.filter(function (b) { return b.p.id !== "p5"; });
+  core.forEach(function (b, i) {
+    seq.push(b);
+    var nx = core[i + 1];
+    if (nx && /prova/i.test(nx.w.title)) return;
+    while (mi < mods.length && (mi + 1) / mods.length <= (i + 1) / core.length) seq.push(mods[mi++]);
   });
-  if (!changed) return;
-  persist();
-  if (got.length) setTimeout(function () { toast("Novo módulo liberado: " + got.join(", ")); }, 1100);
-  else setTimeout(function () { toast("Catálogo zerado. Crie um módulo novo com o Claude."); }, 1100);
+  while (mi < mods.length) seq.push(mods[mi++]);
+  seq = seq.concat(closing);
+  (state.mods.custom || []).forEach(function (d) { var m = modObj(d.id); if (m) m.weeks.forEach(function (w) { seq.push({ p: m, w: w }); }); });
+  BLOCKS = seq; PLAN = [];
+  var n = 0;
+  seq.forEach(function (b) {
+    b.days = [];
+    var en = null;
+    b.w.items.forEach(function (it) {
+      if (it.en) { en = it; return; }
+      if (it.base == null) it.base = it.label;
+      var suf = /·\s*(.+)$/.exec(it.base), lab = /^Dia /.test(it.base) ? (suf ? suf[1] : "") : it.base.toLowerCase();
+      n++; it.day = n; it.label = "Dia " + n + (lab ? " · " + lab : "");
+      var d = { n: n, items: [it], b: b }; b.days.push(d); PLAN.push(d);
+    });
+    if (en && b.days.length) b.days[Math.min(1, b.days.length - 1)].items.push(en);
+    b.from = b.days.length ? b.days[0].n : n; b.to = n;
+  });
 }
+function dayDone(d) { return d.items.every(function (it) { return state.done[it.id]; }); }
+function todayDay() { var r = null; PLAN.some(function (d) { if (!dayDone(d)) { r = d; return true; } return false; }); return r; }
+function daysDone() { var c = 0; PLAN.forEach(function (d) { if (d.n <= YEAR && dayDone(d)) c++; }); return c; }
+function blockOf(src) { var r = null; BLOCKS.some(function (b) { if (b.p === src) { r = b; return true; } return false; }); return r; }
+function basePhaseNow() { var t = todayDay(); if (!t) return PHASES[PHASES.length - 1]; var i = BLOCKS.indexOf(t.b); for (; i >= 0; i--) if (!BLOCKS[i].p.mod) return BLOCKS[i].p; return PHASES[0]; }
+function endDate() {
+  var t = todayDay(); if (!t || t.n > YEAR) return null;
+  var left = YEAR - t.n + 1, d = new Date(); d.setDate(d.getDate() + Math.ceil(left * 7 / (state.perWeek || 5)) - 1);
+  return d.toLocaleDateString("pt-BR");
+}
+function srcName(p) { return p.mod ? (p.custom ? "Módulo extra: " : "Módulo: ") + p.title : p.title.replace(/^Fase \d+: /, ""); }
 function countIds(ids) { var c = 0; ids.forEach(function (i) { if (state.done[i]) c++; }); return c; }
 function weekIds(w) { return w.items.map(function (i) { return i.id; }); }
 function phaseIds(p) { var a = []; p.weeks.forEach(function (w) { a = a.concat(weekIds(w)); }); return p.mod ? a : a.concat(gateIds(p)); }
@@ -142,7 +168,7 @@ function toggle(id, on) {
   var prev = xp();
   if (on) { state.done[id] = 1; state.at[id] = ymd(); logDay(ymd()).t++; toast("+20 XP"); }
   else { delete state.done[id]; var k = state.at[id]; if (k && state.log[k] && state.log[k].t > 0) state.log[k].t--; delete state.at[id]; }
-  persist(); if (on) checkUnlocks(); refreshAll();
+  persist(); refreshAll();
   if (on) { var els = document.querySelectorAll('[data-cb="' + id + '"]'); for (var i = 0; i < els.length; i++) els[i].classList.add("pop"); afterGain(prev); }
 }
 
@@ -411,7 +437,7 @@ function drawMap() {
   var box = $("map"); if (!box) return;
   box.textContent = "";
   var narrow = innerWidth < 720, W = narrow ? 360 : 1000, H = narrow ? 640 : 330;
-  var cur = currentWeek(), curIdx = cur ? PHASES.indexOf(cur.p) : -1;
+  var curIdx = todayDay() ? PHASES.indexOf(basePhaseNow()) : -1;
   var pts = PHASES.map(function (p, i) { return narrow ? { x: [80, 262, 100, 264, 120, 242][i], y: 56 + i * 100 } : { x: 80 + i * 168, y: [240, 165, 228, 120, 190, 92][i] }; });
   var s = sv("svg", { viewBox: "0 0 " + W + " " + H, role: "group", "aria-label": "Mapa estelar das seis fases" });
   var defs = sv("defs");
@@ -475,30 +501,37 @@ function heatGrid() {
 }
 
 function renderPainel(root) {
-  var cur = currentWeek(), hr = new Date().getHours(), nm = (state.profile.name || "").trim();
+  var t = todayDay(), hr = new Date().getHours(), nm = (state.profile.name || "").trim();
   var greet = (hr < 5 ? "Boa madrugada" : hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite") + (nm ? ", " + nm : "") + ".";
   root.appendChild(h("p", { class: "kick", text: greet }));
-  root.appendChild(h("h1", { class: "page-h", text: cur ? cur.w.title : "Trilha concluída" }));
-  root.appendChild(h("p", { class: "lead", text: cur ? cur.p.title.replace(/^Fase \d+: /, "") + ", semana " + cur.w.n + " de " + cur.p.weeks.length + ". Meta: " + cur.w.goal : "Você completou todas as semanas. Monte o próximo ciclo em Ajustes." }));
+  if (!t) {
+    root.appendChild(h("h1", { class: "page-h", text: "Plano concluído" }));
+    root.appendChild(h("p", { class: "lead", text: "Você fez todos os dias do plano. Monte os próximos no fim da Trilha, em “Depois do Dia 365”." }));
+  } else {
+    root.appendChild(h("h1", { class: "page-h dayh" }, [h("span", { text: "Dia " + t.n }), h("small", { text: t.n <= YEAR ? " de " + YEAR : " (extra)" })]));
+    root.appendChild(h("p", { class: "lead", text: srcName(t.b.p) + ". Semana: " + t.b.w.title + ". Meta: " + t.b.w.goal }));
+  }
   var pb = paceBox(); if (pb) root.appendChild(pb);
-  root.appendChild(h("div", { class: "skycard" }, [h("div", { class: "map", id: "map" })]));
-  drawMap();
 
   var dash = h("div", { class: "dash" });
-  var mission = h("section", { class: "panel mission" });
-  mission.appendChild(h("h2", { text: "Missão de hoje" }));
-  var nt = nextTasks(3);
-  if (!nt.length) mission.appendChild(h("p", { class: "muted", text: "Nada pendente no roteiro." }));
+  var mission = h("section", { class: "panel mission", style: t ? "--c:" + t.b.p.color : null });
+  mission.appendChild(h("div", { class: "rk" }, [h("h2", { style: "margin:0", text: "O que fazer hoje" }), t ? h("span", { class: "muted small", text: t.items.reduce(function (a, it) { return a + it.min; }, 0) + " min" }) : null]));
+  if (!t) mission.appendChild(h("p", { class: "muted", text: "Nada pendente no plano." }));
   else {
     var ul = h("ul", { class: "items" });
-    nt.forEach(function (o) { ul.appendChild(taskRow(o.it, { crumb: o.x.p.short + ", semana " + o.x.w.n + ": " + o.x.w.title })); });
-    var mo = null; activeMods().some(function (m) { var fo = firstOpen(m); if (!fo) return false; fo.w.items.some(function (it) { if (!state.done[it.id]) { mo = { x: fo, it: it }; return true; } return false; }); return !!mo; });
-    if (mo) ul.appendChild(taskRow(mo.it, { crumb: "Módulo " + mo.x.p.short + ", semana " + mo.x.w.n + ": " + mo.x.w.title }));
+    t.items.forEach(function (it) { ul.appendChild(taskRow(it)); });
     mission.appendChild(ul);
     mission.appendChild(h("div", { class: "row", style: "margin-top:12px" }, [
-      h("button", { class: "btn solid", type: "button", text: "Abrir a semana", onclick: function () { ui.phase = PHASES.indexOf(nt[0].x.p); ui.openWeek = nt[0].x.w.id; go("trilha"); } }),
-      h("button", { class: "btn", type: "button", text: "Iniciar foco", onclick: function () { ui.focusTask = nt[0].it.id; saveTimer2(); go("foco"); } })
+      h("button", { class: "btn solid", type: "button", text: "Iniciar foco", onclick: function () { ui.focusTask = t.items[0].id; saveTimer2(); go("foco"); } }),
+      h("button", { class: "btn", type: "button", text: "Ver no plano", onclick: function () { ui.jump = t.b.w.id; go("trilha"); } })
     ]));
+    var nx = PLAN.slice(PLAN.indexOf(t) + 1, PLAN.indexOf(t) + 5);
+    if (nx.length) {
+      var up = h("ol", { class: "upnext" });
+      nx.forEach(function (d) { up.appendChild(h("li", { style: "--c:" + d.b.p.color }, [h("b", { text: "Dia " + d.n }), h("span", { class: "ell", text: d.items[0].text }), h("small", { class: "muted", text: d.b.p.short + ", " + d.items[0].min + " min" })])); });
+      mission.appendChild(h("h3", { class: "uph", text: "Próximos dias" }));
+      mission.appendChild(up);
+    }
   }
   dash.appendChild(mission);
 
@@ -511,7 +544,8 @@ function renderPainel(root) {
   function fact(a, b) { dl.appendChild(h("div", null, [h("dt", { text: a }), h("dd", { text: b })])); }
   fact("Sequência", streak() + (streak() === 1 ? " dia" : " dias"));
   fact("Tempo de foco", fmtMin(totalMin()));
-  fact("Tarefas", countIds(everyId()) + " de " + everyId().length);
+  fact("Dias concluídos", daysDone() + " de " + YEAR);
+  var ed = endDate(); if (ed) fact("Dia " + YEAR + " previsto", ed);
   fact("Cartas para hoje", String(dueCards().length));
   side.appendChild(h("section", { class: "panel" }, [h("div", { class: "rk" }, [h("b", { text: RANKS[ri][1] }), h("span", { class: "muted small", text: nx ? x + " de " + nx[0] + " XP" : x + " XP" })]), h("div", { class: "rbar" }, [h("i", { style: "width:" + Math.round(f * 100) + "%" })]), dl]));
   var cl = h("section", { class: "panel" }, [h("h2", { text: "Cursos" })]);
@@ -523,14 +557,10 @@ function renderPainel(root) {
   });
   if (!any) cl.appendChild(h("p", { class: "muted small", text: "Escolha o curso obrigatório de cada fase na Trilha." }));
   side.appendChild(cl);
-  var mp = h("section", { class: "panel" }, [h("div", { class: "rk" }, [h("h2", { style: "margin:0", text: "Módulos atuais" }), h("a", { class: "small", href: "#trilha", onclick: function (e) { e.preventDefault(); ui.phase = "cat"; go("trilha"); }, text: "Ver todos" })])]);
-  activeMods().forEach(function (m) {
-    var pc = Math.round(phasePct(m) * 100);
-    mp.appendChild(h("button", { class: "cprog mrow", type: "button", onclick: function () { ui.phase = m.key; go("trilha"); } }, [h("div", { class: "row small", style: "justify-content:space-between;flex-wrap:nowrap" }, [h("span", { class: "ell", text: m.title }), h("span", { class: "muted", text: pc + "%" })]), h("div", { class: "rbar" }, [h("i", { style: "width:" + pc + "%;background:" + m.color })])]));
-  });
-  side.appendChild(mp);
   dash.appendChild(side);
   root.appendChild(dash);
+  root.appendChild(h("div", { class: "skycard" }, [h("div", { class: "map", id: "map" })]));
+  drawMap();
 
   var row2 = h("div", { class: "dash2" });
   var obs = h("section", { class: "panel" }, [h("h2", { text: "Observatório" }), h("p", { class: "muted small", text: "Cada ponto é um dia das últimas 20 semanas. Quanto mais brilha, mais você estudou." })]);
@@ -548,50 +578,29 @@ function ring(pc, color) {
     sv("circle", { cx: 40, cy: 40, r: R, class: "ring-v", stroke: color, transform: "rotate(-90 40 40)", "stroke-dasharray": (C * pc).toFixed(1) + " " + C.toFixed(1) })
   ]);
 }
+function yearStrip(t) {
+  var g = h("div", { class: "ystrip", role: "img", "aria-label": daysDone() + " de " + YEAR + " dias concluídos" });
+  PLAN.forEach(function (d) {
+    if (d.n > YEAR) return;
+    var c = h("i", { style: "--c:" + d.b.p.color, class: (dayDone(d) ? "on" : "") + (t && d === t ? " now" : ""), title: "Dia " + d.n + ": " + srcName(d.b.p) });
+    c.addEventListener("click", function () { ui.jump = d.b.w.id; render(); });
+    g.appendChild(c);
+  });
+  return g;
+}
 function renderTrilha(root) {
-  if (ui.phase == null) { var c = currentWeek(); ui.phase = c ? PHASES.indexOf(c.p) : PHASES.length - 1; }
-  root.appendChild(h("h1", { class: "page-h", text: "Trilha" }));
-  root.appendChild(h("p", { class: "lead", text: "A trilha base tem seis fases, cada uma fecha com as semanas e os requisitos (curso e, quando houver, a prova). Ao lado ficam os módulos de temas atuais: cada fase ou módulo que você conclui libera mais um." }));
-  var bar = h("div", { class: "pbar", role: "group", "aria-label": "Fases e módulos" });
-  bar.appendChild(h("span", { class: "pdiv", text: "Base" }));
-  PHASES.forEach(function (p, i) {
-    var b = h("button", { class: "pbtn", type: "button", "aria-pressed": ui.phase === i ? "true" : "false", style: "--c:" + p.color }, [h("i"), p.short, h("small", { text: Math.round(phasePct(p) * 100) + "%" })]);
-    b.addEventListener("click", function () { ui.phase = i; ui.openWeek = null; render(); });
-    bar.appendChild(b);
-  });
-  root.appendChild(bar);
-  bar = h("div", { class: "pbar pbar2", role: "group", "aria-label": "Módulos atuais" });
-  bar.appendChild(h("span", { class: "pdiv", text: "Atuais" }));
-  activeMods().forEach(function (m) {
-    var b = h("button", { class: "pbtn", type: "button", "aria-pressed": ui.phase === m.key ? "true" : "false", style: "--c:" + m.color }, [h("i"), m.short, h("small", { text: Math.round(phasePct(m) * 100) + "%" })]);
-    b.addEventListener("click", function () { ui.phase = m.key; ui.openWeek = null; render(); });
-    bar.appendChild(b);
-  });
-  bar.appendChild(h("button", { class: "pbtn more", type: "button", "aria-pressed": ui.phase === "cat" ? "true" : "false", text: "+ Mais módulos", onclick: function () { ui.phase = "cat"; render(); } }));
-  root.appendChild(bar);
-  if (ui.phase === "cat") { renderCatalog(root); return; }
-  if (typeof ui.phase === "string" && !modObj(ui.phase)) ui.phase = 0;
-
-  var isMod = typeof ui.phase === "string", p = isMod ? modObj(ui.phase) : PHASES[ui.phase], cw = isMod ? firstOpen(p) : currentWeek(), pc = phasePct(p), mins = 0, gi = gateIds(p);
-  p.weeks.forEach(function (w) { w.items.forEach(function (it) { mins += it.min; }); });
-  var hero = h("section", { class: "phero", style: "--c:" + p.color }, [
-    h("div", { class: "ph-txt" }, [h("p", { class: "kick", text: isMod ? (p.custom ? "Módulo criado com o Claude" : "Módulo atual") : "Trilha base, fase " + ui.phase + " de " + (PHASES.length - 1) + ", estrela " + p.code }), h("h2", { text: p.title.replace(/^Fase \d+: /, "") }), h("p", { class: "muted", text: p.sub })]),
-    h("div", { class: "ph-ring" }, [ring(pc, p.color), h("b", { text: Math.round(pc * 100) + "%" })]),
-    h("dl", { class: "ph-stats" }, [
-      h("div", null, [h("dt", { text: "Semanas" }), h("dd", { text: String(p.weeks.length) })]),
-      h("div", null, [h("dt", { text: "Horas planejadas" }), h("dd", { text: Math.round(mins / 60) + " h" })]),
-      isMod ? h("div", null, [h("dt", { text: "Tarefas" }), h("dd", { text: countIds(phaseIds(p)) + "/" + phaseIds(p).length })]) : h("div", null, [h("dt", { text: "Requisitos" }), h("dd", { text: gi.length ? countIds(gi) + "/" + gi.length : "nenhum" })])
-    ])
+  var t = todayDay();
+  root.appendChild(h("h1", { class: "page-h", text: "Plano de " + YEAR + " dias" }));
+  root.appendChild(h("p", { class: "lead", text: "Um dia de estudo por vez, sempre em ordem. A trilha base (cloud, arquitetura, infra, sistemas distribuídos) e os módulos de temas atuais (IA, segurança, front, .NET, Node, testes, dados) estão intercalados: você nunca precisa decidir o que estudar, só abrir o dia." }));
+  var ed = endDate();
+  var st = h("dl", { class: "ph-stats plan-stats" }, [
+    h("div", null, [h("dt", { text: "Hoje" }), h("dd", { text: t ? "Dia " + t.n : "concluído" })]),
+    h("div", null, [h("dt", { text: "Dias concluídos" }), h("dd", { text: daysDone() + " de " + YEAR })]),
+    h("div", null, [h("dt", { text: "Ritmo" }), h("dd", { text: (state.perWeek || 5) + " dias por semana" })]),
+    h("div", null, [h("dt", { text: "Dia " + YEAR + " previsto" }), h("dd", { text: ed || "—" })])
   ]);
-  root.appendChild(hero);
-  if (p.note) root.appendChild(h("p", { class: "pnote", text: p.note }));
-  if (isMod) root.appendChild(h("div", { class: "row", style: "margin-top:12px" }, [
-    h("span", { class: "muted small", text: "Concluir este módulo libera o próximo do catálogo." }),
-    h("button", { class: "btn sm", type: "button", text: "Tirar da minha lista", onclick: function () {
-      if (!confirmOnce("rm-" + p.key)) return;
-      state.mods.active = state.mods.active.filter(function (k) { return k !== p.key; }); persist(); ui.phase = "cat"; toast("Módulo guardado no catálogo"); render();
-    } })]));
-  else renderGate(root, p, ui.phase);
+  var top = h("section", { class: "panel plan-top" }, [st, yearStrip(t), h("div", { class: "row small muted ylegend" }, PHASES.map(function (p) { return h("span", { style: "--c:" + p.color }, [h("i"), p.short]); }).concat([h("span", { class: "lm" }, [h("i"), "Módulos de temas atuais (cores variadas)"])]))]);
+  root.appendChild(top);
 
   var tools = h("div", { class: "row tools" });
   var lab = h("label", { class: "row small muted", style: "cursor:pointer" });
@@ -602,23 +611,56 @@ function renderTrilha(root) {
   var vc = h("input", { type: "checkbox", id: "opt-vid" }); vc.checked = !!state.vid;
   vc.addEventListener("change", function () { state.vid = vc.checked; persist(); refreshAll(); });
   lab2.appendChild(vc); lab2.appendChild(document.createTextNode("Vídeo primeiro"));
-  tools.appendChild(h("h2", { class: "sec", style: "margin:0;flex:1 1 auto", text: "Semanas" }));
+  tools.appendChild(h("h2", { class: "sec", style: "margin:0;flex:1 1 auto", text: "Dia a dia" }));
   tools.appendChild(lab); tools.appendChild(lab2);
-  tools.appendChild(h("button", { class: "btn sm", type: "button", text: "Expandir", onclick: function () { document.querySelectorAll("#view details.week").forEach(function (d) { d.open = true; }); } }));
+  if (t) tools.appendChild(h("button", { class: "btn sm solid", type: "button", text: "Ir para hoje", onclick: function () { ui.jump = t.b.w.id; render(); } }));
   tools.appendChild(h("button", { class: "btn sm", type: "button", text: "Recolher", onclick: function () { document.querySelectorAll("#view details.week").forEach(function (d) { d.open = false; }); } }));
   root.appendChild(tools);
   document.body.classList.toggle("hide-done", state.hide);
 
-  p.weeks.forEach(function (w) {
-    var wc = countIds(weekIds(w)), full = wc === w.items.length;
-    var d = h("details", { class: "week" + (full ? " full" : ""), id: "wk-" + w.id, style: "--c:" + p.color });
-    if ((cw && cw.w.id === w.id) || ui.openWeek === w.id) d.open = true;
-    d.appendChild(h("summary", null, [h("div", { class: "wn", text: full ? "✓" : String(w.n) }), h("div", { class: "wt" }, [h("b", { text: w.title }), h("small", { text: w.goal })]), h("div", { class: "wc", text: wc + "/" + w.items.length })]));
+  // atalho vindo do mapa (fase) ou de outro lugar (semana)
+  if (ui.phase != null) { var src = typeof ui.phase === "string" ? modObj(ui.phase) : PHASES[ui.phase], fb = src && blockOf(src); if (fb) ui.jump = fb.w.id; ui.phase = null; }
+
+  var lastBase = null, seenMod = {}, yearEnd = false;
+  BLOCKS.forEach(function (b) {
+    var p = b.p;
+    if (!yearEnd && b.from > YEAR) {
+      yearEnd = true;
+      root.appendChild(h("div", { class: "pdivider", style: "--c:var(--acc)" }, [h("b", { text: "Depois do Dia " + YEAR }), h("span", { class: "muted small", text: "Módulos extras que você pediu ao Claude." })]));
+    }
+    if (!p.mod && p !== lastBase) {
+      lastBase = p;
+      var pc = phasePct(p), gi = gateIds(p);
+      var head = h("div", { class: "pdivider", style: "--c:" + p.color }, [
+        h("div", { class: "ph-ring sm" }, [ring(pc, p.color), h("b", { text: Math.round(pc * 100) + "%" })]),
+        h("div", { style: "min-width:0" }, [h("p", { class: "kick", text: "Trilha base, fase " + PHASES.indexOf(p) }), h("b", { class: "pd-t", text: p.title.replace(/^Fase \d+: /, "") }), h("span", { class: "muted small", text: p.sub })])
+      ]);
+      root.appendChild(head);
+      if (p.note) root.appendChild(h("p", { class: "pnote", text: p.note }));
+      if (gi.length) {
+        var gd = h("details", { class: "gate-d", id: "gate-" + p.id }, [h("summary", null, [h("b", { text: "Requisitos para concluir a fase" }), h("span", { class: "muted small", text: " " + countIds(gi) + " de " + gi.length + " cumpridos" })])]);
+        if (t && basePhaseNow() === p && countIds(gi) < gi.length) gd.open = true;
+        var tmp = h("div"); renderGate(tmp, p, PHASES.indexOf(p)); while (tmp.firstChild) gd.appendChild(tmp.firstChild);
+        root.appendChild(gd);
+      }
+    }
+    var first = p.mod && !seenMod[p.id]; seenMod[p.id] = 1;
+    var wc = countIds(weekIds(b.w)), full = wc === b.w.items.length;
+    var d = h("details", { class: "week" + (full ? " full" : "") + (p.mod ? " modw" : ""), id: "wk-" + b.w.id, style: "--c:" + p.color });
+    if ((t && t.b === b) || ui.jump === b.w.id) d.open = true;
+    d.appendChild(h("summary", null, [
+      h("div", { class: "wn wr", text: full ? "✓" : b.from === b.to ? String(b.from) : b.from + "–" + b.to }),
+      h("div", { class: "wt" }, [h("span", { class: "srcchip", text: p.mod ? (first ? "Começa o módulo: " : "Módulo: ") + p.short + ", semana " + b.w.n + " de " + p.weeks.length : p.short + ", semana " + b.w.n }), h("b", { text: b.w.title }), h("small", { text: b.w.goal })]),
+      h("div", { class: "wc", text: wc + "/" + b.w.items.length })
+    ]));
     var ul = h("ul", { class: "items" });
-    w.items.forEach(function (it) { ul.appendChild(taskRow(it)); });
-    d.appendChild(ul); d.appendChild(weekTools(w)); root.appendChild(d);
+    b.days.forEach(function (dy) { dy.items.forEach(function (it) { var r = taskRow(it); if (t && dy === t) r.classList.add("today"); ul.appendChild(r); }); });
+    d.appendChild(ul); d.appendChild(weekTools(b.w)); root.appendChild(d);
   });
-  if (ui.openWeek) { var e = $("wk-" + ui.openWeek); if (e) setTimeout(function () { e.scrollIntoView({ block: "start" }); }, 30); ui.openWeek = null; }
+  if (!yearEnd) root.appendChild(h("div", { class: "pdivider", style: "--c:var(--acc)" }, [h("b", { text: "Depois do Dia " + YEAR }), h("span", { class: "muted small", text: "Quando chegar perto do fim, peça ao Claude os próximos módulos. Eles entram aqui, numerados a partir do Dia " + (YEAR + 1) + "." })]));
+  renderModGen(root);
+  if (ui.jump) { var e = $("wk-" + ui.jump); ui.jump = null; if (e) setTimeout(function () { e.scrollIntoView({ block: "start" }); }, 30); }
+  else if (t && !ui.seenTrilha) { ui.seenTrilha = true; var e2 = $("wk-" + t.b.w.id); if (e2 && t.n > 3) setTimeout(function () { e2.scrollIntoView({ block: "start" }); }, 30); }
 }
 
 /* ---------- Cursos ---------- */
@@ -784,31 +826,11 @@ function firstOpen(p) { var r = null; p.weeks.some(function (w) { if (countIds(w
 var CONFIRM = {};
 function confirmOnce(k) { if (CONFIRM[k] && Date.now() - CONFIRM[k] < 4000) { delete CONFIRM[k]; return true; } CONFIRM[k] = Date.now(); toast("Clique de novo para confirmar"); return false; }
 function modHours(d) { var m = modObj(d.id), t = 0; m.weeks.forEach(function (w) { w.items.forEach(function (it) { t += it.min; }); }); return Math.round(t / 60); }
-function renderCatalog(root) {
-  var head = h("div", { class: "gate-h", style: "margin-top:18px" }, [h("h2", { class: "sec", style: "margin:0", text: "Módulos atuais" }),
-    h("span", { class: "muted small", text: activeMods().length + " na sua lista, " + modDefs().filter(function (d) { return state.mods.active.indexOf(d.id) < 0; }).length + " para liberar" })]);
-  root.appendChild(head);
-  root.appendChild(h("p", { class: "muted", style: "max-width:70ch", text: "Temas que valem estudar além da trilha base. Você começa com três. Cada fase da trilha ou módulo que você conclui libera o próximo da fila; se não quiser esperar, adicione agora. Quando a fila acabar, peça um módulo novo ao Claude." }));
-  var grid = h("div", { class: "mgrid" });
-  modDefs().forEach(function (d, i) {
-    var st = modState(d.id), m = modObj(d.id), pc = st === "locked" ? 0 : phasePct(m);
-    var card = h("div", { class: "mcard " + st, style: "--c:" + m.color }, [
-      h("div", { class: "row small", style: "justify-content:space-between" }, [h("span", { class: "mtag", text: st === "done" ? "Concluído" : st === "on" ? "Na sua lista" : d.custom ? "Criado com o Claude" : "Na fila" }), h("span", { class: "muted", text: m.weeks.length + " semanas, " + modHours(d) + " h" })]),
-      h("b", { class: "mt", text: d.title }),
-      h("p", { class: "muted small", style: "margin:0", text: d.sub }),
-      st === "locked" ? null : h("div", { class: "rbar" }, [h("i", { style: "width:" + Math.round(pc * 100) + "%;background:" + m.color })]),
-      h("div", { class: "row", style: "margin-top:auto;padding-top:8px" }, st === "locked"
-        ? [h("button", { class: "btn sm", type: "button", text: "Adicionar agora", onclick: function () { state.mods.active.push(d.id); persist(); ui.phase = d.id; toast("Adicionado à sua lista"); render(); } })]
-        : [h("button", { class: "btn sm solid", type: "button", text: st === "done" ? "Rever" : "Abrir", onclick: function () { ui.phase = d.id; render(); } })])
-    ]);
-    grid.appendChild(card);
-  });
-  root.appendChild(grid);
-
+function renderModGen(root) {
   var g = ui.modgen || (ui.modgen = { topic: "" });
-  var box = h("section", { class: "panel", style: "margin-top:22px" }, [h("h2", { text: "Criar um módulo com o Claude" }),
-    h("p", { class: "muted small", text: "Diga o tema (ex.: Go para APIs, Kafka Streams, acessibilidade, WebAssembly) ou deixe em branco para o Claude sugerir algo atual que combine com você e ainda não esteja na lista." })]);
-  var inp = h("input", { type: "text", id: "mod-topic", maxlength: "120", placeholder: "Tema do módulo (opcional)" }); inp.value = g.topic || "";
+  var box = h("section", { class: "panel", style: "margin-top:14px" }, [h("h2", { text: "Pedir mais dias ao Claude" }),
+    h("p", { class: "muted small", text: "O Claude monta um módulo de 3 a 4 semanas (estudo, prática e entrega por semana) sobre o tema que você disser, ou escolhe um tema atual que combine com você. Ele entra no fim do plano, com os dias numerados em sequência." })]);
+  var inp = h("input", { type: "text", id: "mod-topic", maxlength: "120", placeholder: "Tema (ex.: Go para APIs, Kafka Streams, WebAssembly). Opcional." }); inp.value = g.topic || "";
   inp.addEventListener("input", function () { g.topic = inp.value; });
   box.appendChild(h("div", { class: "form" }, [inp, h("button", { class: "btn solid", type: "button", disabled: g.busy ? "disabled" : null, text: g.busy ? "Criando..." : "Criar módulo", onclick: function () { genModule(inp.value.trim()); } })]));
   if (g.err) box.appendChild(h("p", { class: "muted small", role: "alert", text: g.err }));
@@ -844,8 +866,8 @@ function genModule(topic) {
       return [t(w.title, 80) || "Semana " + (k + 1), t(w.goal, 160), t(w.estudo, 500), t(w.pratica, 500), t(w.entrega, 300), keys, [], []];
     });
     var def = { id: id, custom: true, title: String(j.title).slice(0, 60), short: String(j.short || j.title).slice(0, 20), sub: String(j.sub || "").slice(0, 200), weeks: weeks, links: links };
-    state.mods.custom.push(def); state.mods.active.push(id); persist();
-    g.busy = false; g.topic = ""; ui.phase = id; toast("Módulo criado: " + def.title); render();
+    state.mods.custom.push(def); persist(); buildPlan();
+    var nb = blockOf(modObj(id)); g.busy = false; g.topic = ""; if (nb) ui.jump = nb.w.id; toast("Módulo criado: Dias " + (nb ? nb.from : "") + " a " + PLAN.length); render();
   }).catch(function (e) {
     g.busy = false; g.err = e && e.code === "no_ai" ? NO_AI : errMsg(e); refreshAll();
   });
@@ -1362,10 +1384,9 @@ function weekTools(w) {
 /* ---------- Ritmo e resumo da semana ---------- */
 function startDate() { if (state.start) return state.start; var ds = Object.keys(state.at).map(function (k) { return state.at[k]; }).sort(); return ds[0] || null; }
 function pace() {
-  var s = startDate(); if (!s) return null;
-  var expected = Math.floor(-daysTo(s) / 7), aw = allWeeks(), cw = currentWeek(), idx = aw.length;
-  if (cw) for (var i = 0; i < aw.length; i++) if (aw[i].w.id === cw.w.id) { idx = i; break; }
-  return { diff: idx - expected, idx: idx, start: s };
+  var s = startDate(), t = todayDay(); if (!s || !t) return null;
+  var expected = Math.floor(-daysTo(s) * (state.perWeek || 5) / 7) + 1;
+  return { diff: t.n - expected, day: t.n, start: s };
 }
 function weekStats() {
   var m = 0, t = 0, r = 0, done = [], from = addDays(-6);
@@ -1378,13 +1399,13 @@ function paceBox() {
   var p = pace(); if (!p) return null;
   var box = h("div", { class: "pace" + (p.diff < 0 ? " late" : "") });
   var since = p.start.split("-").reverse().join("/");
-  box.appendChild(h("b", { text: p.diff === 0 ? "No ritmo do plano." : p.diff > 0 ? "Adiantado " + p.diff + (p.diff === 1 ? " semana." : " semanas.") : "Atrasado " + (-p.diff) + (p.diff === -1 ? " semana." : " semanas.") }));
-  box.appendChild(h("span", { class: "small muted", text: " Início em " + since + ". Ajuste a data em Ajustes." }));
+  box.appendChild(h("b", { text: p.diff === 0 ? "No ritmo do plano." : p.diff > 0 ? "Adiantado " + p.diff + (p.diff === 1 ? " dia." : " dias.") : "Atrasado " + (-p.diff) + (p.diff === -1 ? " dia de estudo." : " dias de estudo.") }));
+  box.appendChild(h("span", { class: "small muted", text: " Início em " + since + ", " + (state.perWeek || 5) + " dias de estudo por semana. Ajuste em Ajustes." }));
   if (p.diff < 0) {
     box.appendChild(h("div", { class: "row", style: "margin-top:8px" }, [h("button", { class: "btn sm solid", type: "button", text: "Plano de recuperação com o Claude", disabled: ui.out.pace && ui.out.pace.busy ? "disabled" : null, onclick: function () {
-      var rest = [], aw = allWeeks();
-      for (var i = p.idx; i < Math.min(aw.length, p.idx + 4); i++) aw[i].w.items.forEach(function (it) { if (!state.done[it.id]) rest.push("Semana " + aw[i].w.n + " (" + aw[i].w.title + "), " + it.label + ", " + it.min + " min: " + it.text.slice(0, 140)); });
-      runSample("pace", "Estou " + (-p.diff) + " semana(s) atrasado na minha trilha de estudos (estudo cerca de 6 h por semana). Estas são as tarefas pendentes das próximas semanas:\n" + rest.join("\n") + "\n\nMonte um plano curto para recuperar o atraso em 2 a 4 semanas sem aumentar muito as horas: o que juntar, o que pular sem perda real (diga por quê), o que nunca pular (práticas e simulados) e a ordem. Português do Brasil, direto, no máximo 200 palavras, sem markdown pesado.");
+      var rest = [];
+      PLAN.slice(p.day - 1, p.day + 14).forEach(function (d) { d.items.forEach(function (it) { if (!state.done[it.id]) rest.push(it.label + " (" + d.b.p.short + ", " + it.min + " min): " + it.text.slice(0, 140)); }); });
+      runSample("pace", "Estou " + (-p.diff) + " dia(s) de estudo atrasado no meu plano de 365 dias (estudo " + (state.perWeek || 5) + " dias por semana). Estes são os próximos dias pendentes:\n" + rest.join("\n") + "\n\nMonte um plano curto para recuperar o atraso em 2 a 4 semanas sem aumentar muito as horas: o que juntar, o que pular sem perda real (diga por quê), o que nunca pular (práticas e simulados) e a ordem. Português do Brasil, direto, no máximo 200 palavras, sem markdown pesado.");
     } })]));
     var ob = outBox("pace"); if (ob) box.appendChild(ob);
   }
@@ -1483,7 +1504,7 @@ function enSection(root) {
 }
 
 /* ---------- Ajustes ---------- */
-var DEFAULT_CTX = "sou desenvolvedor full stack (Node/NestJS, C#/.NET, React, PostgreSQL, Docker), com cerca de 2 anos de experiência, estudando de forma contínua: uma trilha base de engenharia e cloud e módulos de temas atuais. Projeto-âncora: mini-plataforma B2B de pedidos.";
+var DEFAULT_CTX = "sou desenvolvedor full stack (Node/NestJS, C#/.NET, React, PostgreSQL, Docker), com cerca de 2 anos de experiência, seguindo um plano de 365 dias de estudo: trilha base de engenharia e cloud intercalada com módulos de temas atuais. Projeto-âncora: mini-plataforma B2B de pedidos.";
 function profileCtx() { return (state.profile && state.profile.ctx || "").trim() || DEFAULT_CTX; }
 var INSTALL = null;
 addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); INSTALL = e; renderRank(); if (curTab() === "ajustes") refreshAll(); });
@@ -1498,6 +1519,11 @@ function renderAjustes(root) {
   var cx = h("textarea", { id: "pf-ctx", rows: "4", maxlength: "800", placeholder: DEFAULT_CTX }); cx.value = state.profile.ctx || "";
   cx.addEventListener("change", function () { state.profile.ctx = cx.value.trim(); persist(); toast("Salvo"); });
   pf.appendChild(h("label", { class: "field", for: "pf-name" }, [h("span", { text: "Nome" })])); pf.appendChild(nm);
+  var pw = h("select", { id: "pf-week", "aria-label": "Dias de estudo por semana" });
+  [3, 4, 5, 6, 7].forEach(function (n) { pw.appendChild(h("option", { value: String(n), text: n + " dias por semana" })); });
+  pw.value = String(state.perWeek || 5);
+  pw.addEventListener("change", function () { state.perWeek = parseInt(pw.value, 10) || 5; persist(); toast("Salvo"); });
+  pf.appendChild(h("label", { class: "field", for: "pf-week", style: "margin-top:14px" }, [h("span", { text: "Ritmo (usado no aviso de atraso e na data prevista do Dia " + YEAR + ")" })])); pf.appendChild(pw);
   pf.appendChild(h("label", { class: "field", for: "pf-ctx", style: "margin-top:14px" }, [h("span", { text: "Sobre você (vai junto em todo pedido ao Claude)" })])); pf.appendChild(cx);
   g.appendChild(pf);
   var ai = h("section", { class: "panel" }, [h("h2", { text: "Claude" })]);
@@ -1559,7 +1585,7 @@ function backupSection(root) {
       h("b", { text: "Restaurar este backup?" }),
       h("span", { class: "small muted", text: " " + n + " tarefas concluídas" + (r.at ? ", salvo em " + new Date(r.at).toLocaleString("pt-BR") : "") + ". O progresso atual será substituído." }),
       h("div", { class: "row", style: "margin-top:8px" }, [
-        h("button", { class: "btn sm warn", type: "button", text: "Substituir pelo backup", onclick: function () { state = norm(r.st); ui.restore = null; persist(); toast("Backup restaurado"); render(); } }),
+        h("button", { class: "btn sm warn", type: "button", text: "Substituir pelo backup", onclick: function () { state = norm(r.st); ui.restore = null; persist(); buildPlan(); toast("Backup restaurado"); render(); } }),
         h("button", { class: "btn sm", type: "button", text: "Cancelar", onclick: function () { ui.restore = null; refreshAll(); } })
       ])
     ]));
@@ -1594,7 +1620,7 @@ function refreshAll() {
   document.querySelectorAll("#view details[id]").forEach(function (d) { if (open[d.id] != null) d.open = open[d.id]; });
   window.scrollTo(0, y);
 }
-addEventListener("hashchange", function () { render(); window.scrollTo(0, 0); });
+addEventListener("hashchange", function () { ui.seenTrilha = false; render(); window.scrollTo(0, 0); });
 var rz; addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (curTab() === "painel") drawMap(); }, 200); });
 
 try {
@@ -1603,7 +1629,7 @@ try {
 } catch (e) {}
 if (typeof T.left !== "number" || T.left <= 0) T.left = T.dur[T.mode] * 60000;
 if (T.run && Date.now() >= T.end) complete(true);
-checkUnlocks();
+buildPlan();
 render();
 
 /* ---------- sincronização opcional (privada por pessoa) ---------- */
@@ -1619,7 +1645,7 @@ render();
         dbDoc = ref;
         if (snap.exists) {
           var rem = snap.data() || {}, rt = rem.t || 0;
-          if (rt > state.t) { state = norm(rem); state.t = rt; try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {} refreshAll(); }
+          if (rt > state.t) { state = norm(rem); state.t = rt; buildPlan(); try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {} refreshAll(); }
           else if (state.t > rt) persist();
         } else if (Object.keys(state.done).length || state.custom.length || state.cards.length) persist();
       });

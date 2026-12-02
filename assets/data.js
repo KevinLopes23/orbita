@@ -459,14 +459,11 @@ PHASES.push({ id: "p4", color: "#db2777", title: "Fase 4: Sistemas distribuídos
   wk3("p4", 16, "Estudo de caso (EN) e checkpoint", "Alcance internacional.", "Revise o texto com atenção ao inglês técnico.", "Traduza e adapte o estudo de caso para inglês.", "Publicar a versão em inglês e atualizar o LinkedIn.", ["bbc"], ["devto"], ["devto"])
 ]});
 
-// ===== FASE 5
-PHASES.push({ id: "p5", color: "#16a34a", title: "Fase 5: Decisão da pós", sub: "Mês 16. Decidir com dados, não com medo.", weeks: [
-  week("p5", 1, "Decidir sobre a pós", "Escolha informada.", [
-    D("Dia 1", 60, "Revise o que a trilha entregou: certificações, projeto, ADRs, posts.", []),
-    D("Dia 2", 45, "Pergunte ao RH se a empresa banca ou reembolsa pós-graduação.", []),
-    D("Dia 3", 60, "Peça grade completa e preço atualizados das duas pós e compare.", ["fullcycle"]),
-    D("Dia 4 · decisão", 60, "Decida: fazer a pós ou seguir só com certificações e experiência.", [], true),
-    D("Dia 5 · revisão", 45, "Planeje o próximo ciclo e adicione os itens na aba “Meus itens”.", [])
+// ===== FASE 5 (fechamento)
+PHASES.push({ id: "p5", color: "#16a34a", title: "Fase 5: Fechamento do ano", sub: "Dias 364 e 365. Olhar o ano inteiro e montar o próximo.", weeks: [
+  week("p5", 1, "Fechamento do ano", "Ano revisado e próximo ciclo montado.", [
+    D("Dia 1 · retrospectiva", 60, "Revise o ano: certificações, projeto, posts e módulos concluídos. Escreva o que funcionou, o que não funcionou e o que você faria diferente.", []),
+    D("Dia 2 · próximo ano", 60, "Escolha os temas do próximo ciclo e peça ao Claude os novos módulos na seção “Depois do Dia 365” do plano. Publique um post contando o ano.", ["devto"], true)
   ])
 ]});
 

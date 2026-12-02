@@ -1,7 +1,7 @@
 {
-  "name": "Órbita: estudo contínuo",
+  "name": "Órbita: plano de 365 dias",
   "short_name": "Órbita",
-  "description": "Plataforma de estudo pessoal contínuo: trilha base e módulos de temas atuais que vão sendo liberados.",
+  "description": "Plano de estudo de 365 dias: o app diz exatamente o que estudar hoje.",
   "lang": "pt-BR",
   "start_url": "./#painel",
   "scope": "./",

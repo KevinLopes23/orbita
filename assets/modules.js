@@ -99,10 +99,9 @@ var CATALOG = [
   ["Revisão de código", "Revisar para melhorar o código e as pessoas.", "Guia de code review do Google.", "Revise 5 PRs aplicando o guia e peça retorno sobre as suas revisões.", "Seu checklist de revisão.", ["crguide"], ["crguide"], []],
   ["Influência sem cargo", "Fazer a ideia andar.", "Textos do StaffEng sobre liderança técnica.", "Apresente uma proposta técnica em 10 minutos para o time.", "Proposta aceita, ajustada ou recusada, com o que você aprendeu.", ["staffeng"], ["staffeng"], []]
  ]},
- { id: "rust", short: "Rust", title: "Rust para quem vem de Node e .NET", sub: "Posse de memória, erros como valor e uma CLI útil no fim.", weeks: [
+ { id: "rust", short: "Rust", title: "Rust para quem vem de Node e .NET", sub: "Posse de memória, erros como valor e traits, com testes.", weeks: [
   ["Primeiros passos", "Ler e escrever Rust básico.", "Capítulos 1 a 6 do Rust Book.", "Faça os exercícios iniciais do Rustlings.", "Repositório com os exercícios.", ["rustbook"], ["rustlings"], []],
   ["Ownership e erros", "Entender o borrow checker.", "Capítulos 4, 8 e 9 do Rust Book (posse, coleções, erros).", "Continue o Rustlings até as seções de erros.", "Nota explicando ownership com as suas palavras.", ["rustbook"], ["rustlings"], []],
-  ["Traits e testes", "Abstrair como em Rust.", "Capítulos 10 e 11 (genéricos, traits, testes).", "Reescreva um utilitário seu em Rust com testes.", "Comparação de desempenho com a versão original.", ["rustbook"], ["rustlings"], []],
-  ["CLI de verdade", "Uma ferramenta que você usa.", "Capítulo 12 do Rust Book (projeto de linha de comando).", "Construa uma CLI que resolve um problema seu e publique o binário.", "Release no GitHub com instruções.", ["rustbook"], ["rustbook"], ["gh"]]
+  ["Traits e testes", "Abstrair como em Rust.", "Capítulos 10 e 11 (genéricos, traits, testes).", "Reescreva um utilitário seu em Rust com testes.", "Comparação de desempenho com a versão original.", ["rustbook"], ["rustlings"], []]
  ]}
 ];
