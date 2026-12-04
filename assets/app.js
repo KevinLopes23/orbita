@@ -276,7 +276,9 @@ var VIDEO_KEYS = { fcyt: 1, linuxtips: 1, bbg: 1, awsyt: 1, nana: 1, fireship: 1
 var COURSE_KEYS = { aluraaws: 1, udemyaws: 1, alurarq: 1, aluraddd: 1, alurams: 1, fullcycle: 1, alurator: 1, alurak8s: 1, alurakafka: 1, linuxtipssite: 1, devopspro: 1, mslearn: 1, sb: 1, confluent: 1, dlai: 1, killercoda: 1 };
 var YSUF = ["", "AWS", "arquitetura de software", "DevOps", "sistemas distribuídos", ""];
 function ytLink(q, label, lang) {
-  return h("a", { class: "lk vid", href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(q), target: "_blank", rel: "noopener noreferrer" }, [label, h("span", { class: "b " + lang, text: lang === "pt" ? "PT" : "EN" }), h("span", { class: "b free", text: "Grátis" })]);
+  var v = typeof VIDEOS !== "undefined" && VIDEOS[q], id = v && v[lang === "pt" ? 0 : 1];
+  var href = id ? "https://www.youtube.com/watch?v=" + id : "https://www.youtube.com/results?search_query=" + encodeURIComponent(q + (lang === "pt" ? " aula" : " tutorial"));
+  return h("a", { class: "lk vid", href: href, target: "_blank", rel: "noopener noreferrer" }, [label, h("span", { class: "b " + lang, text: lang === "pt" ? "PT" : "EN" }), h("span", { class: "b free", text: "Grátis" })]);
 }
 function mediaLinks(it) {
   var box = h("div", { class: "media" }), watch = [], read = [], yt = [], t = TASKS[it.id];
@@ -284,7 +286,7 @@ function mediaLinks(it) {
   var row = h("div", { class: "links" });
   if (t && !it.en && !/revis|prova|post|publica|decis/i.test(it.label)) {
     var q = (t.x.w.title + " " + (YSUF[PHASES.indexOf(t.x.p)] || "")).trim();
-    yt.push(ytLink(q + " aula", "Aulas em vídeo", "pt"), ytLink(q + " tutorial", "Watch in English", "en"));
+    yt.push(ytLink(q, "Aula em vídeo", "pt"), ytLink(q, "Watch in English", "en"));
   }
   yt.forEach(function (e) { row.appendChild(e.cloneNode(true)); });
   if (state.vid) watch.forEach(function (k) { var e = linkEl(k); if (e) row.appendChild(e); });
