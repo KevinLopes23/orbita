@@ -52,11 +52,11 @@ function go(t) { if (location.hash === "#" + t) render(); else location.hash = t
 
 /* ---------- estado ---------- */
 var KEY = "trilha-kevin-v2";
-function blank() { return { done: {}, custom: [], hide: false, vid: true, courses: {}, notes: {}, log: {}, cards: [], at: {}, tm: {}, exams: {}, sims: [], start: "", profile: { name: "", ctx: "" }, mods: { custom: [] }, perWeek: 5, rev: 0, t: 0 }; }
+function blank() { return { done: {}, custom: [], hide: false, vid: true, courses: {}, pins: {}, notes: {}, log: {}, cards: [], at: {}, tm: {}, exams: {}, sims: [], start: "", profile: { name: "", ctx: "" }, mods: { custom: [] }, perWeek: 5, rev: 0, t: 0 }; }
 function norm(p) { var b = blank(); if (!p) return b; Object.keys(b).forEach(function (k) { if (p[k] != null) b[k] = p[k]; }); return b; }
 var state = blank(), dbDoc = null, saveTimer = null;
 try { var raw = localStorage.getItem(KEY); if (raw) state = norm(JSON.parse(raw)); } catch (e) {}
-function snapshot() { return { done: state.done, custom: state.custom, hide: state.hide, vid: state.vid, courses: state.courses, notes: state.notes, log: state.log, cards: state.cards, at: state.at, tm: state.tm, exams: state.exams, sims: state.sims, start: state.start, profile: state.profile, mods: state.mods, perWeek: state.perWeek, rev: state.rev, t: state.t }; }
+function snapshot() { return { done: state.done, custom: state.custom, hide: state.hide, vid: state.vid, courses: state.courses, pins: state.pins, notes: state.notes, log: state.log, cards: state.cards, at: state.at, tm: state.tm, exams: state.exams, sims: state.sims, start: state.start, profile: state.profile, mods: state.mods, perWeek: state.perWeek, rev: state.rev, t: state.t }; }
 function persist() {
   state.t = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {}
@@ -280,13 +280,40 @@ function ytLink(q, label, lang) {
   var href = id ? "https://www.youtube.com/watch?v=" + id : "https://www.youtube.com/results?search_query=" + encodeURIComponent(q + (lang === "pt" ? " aula" : " tutorial"));
   return h("a", { class: "lk vid", href: href, target: "_blank", rel: "noopener noreferrer" }, [label, h("span", { class: "b " + lang, text: lang === "pt" ? "PT" : "EN" }), h("span", { class: "b free", text: "Grátis" })]);
 }
+function ytOk(u) { u = safeUrl(u); return u && /^https:\/\/(www\.|m\.)?(youtube\.com\/(watch\?|playlist\?|live\/|shorts\/)|youtu\.be\/)/.test(u) ? u : ""; }
+function vidSlot(w, lang, q) {
+  var key = w.id + "|" + lang, pin = state.pins[key], wrap = h("span", { class: "vslot" });
+  if (pin) {
+    wrap.appendChild(h("a", { class: "lk vid pinned", href: pin.url, target: "_blank", rel: "noopener noreferrer", title: pin.title || "" }, [lang === "pt" ? "Vídeo da semana" : "Video of the week", h("span", { class: "b " + lang, text: lang === "pt" ? "PT" : "EN" })]));
+    wrap.appendChild(h("button", { class: "pin-btn", type: "button", "data-pin": key, text: "trocar", "aria-label": "Trocar o vídeo fixado da semana" }));
+  } else {
+    wrap.appendChild(ytLink(q, lang === "pt" ? "Aula em vídeo" : "Watch in English", lang));
+    wrap.appendChild(h("button", { class: "pin-btn", type: "button", "data-pin": key, text: "fixar", "aria-label": "Fixar um vídeo específico para a semana" }));
+  }
+  return wrap;
+}
+function pinForm(btn) {
+  var key = btn.getAttribute("data-pin"), slot = btn.parentNode;
+  if (slot.nextSibling && slot.nextSibling.className === "pin-form") { slot.parentNode.removeChild(slot.nextSibling); return; }
+  var f = h("form", { class: "pin-form" }), cur = state.pins[key];
+  var inp = h("input", { type: "url", placeholder: "Cole o link do vídeo ou playlist do YouTube", "aria-label": "Link do vídeo" }); if (cur) inp.value = cur.url;
+  f.appendChild(inp); f.appendChild(h("button", { class: "btn", type: "submit", text: "Salvar" }));
+  if (cur) f.appendChild(h("button", { class: "btn", type: "button", text: "Remover", onclick: function () { delete state.pins[key]; persist(); render(); } }));
+  f.addEventListener("submit", function (e) {
+    e.preventDefault(); var u = ytOk(inp.value.trim());
+    if (!u) { toast("Use um link do YouTube (vídeo ou playlist)."); return; }
+    state.pins[key] = { url: u }; persist(); toast("Vídeo fixado para a semana inteira."); render();
+  });
+  slot.parentNode.insertBefore(f, slot.nextSibling); inp.focus();
+}
+document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest(".pin-btn"); if (b) { e.preventDefault(); pinForm(b); } });
 function mediaLinks(it) {
   var box = h("div", { class: "media" }), watch = [], read = [], yt = [], t = TASKS[it.id];
   (it.links || []).forEach(function (k) { if (!L[k]) return; (VIDEO_KEYS[k] || COURSE_KEYS[k] ? watch : read).push(k); });
   var row = h("div", { class: "links" });
   if (t && !it.en && !/revis|prova|post|publica|decis/i.test(it.label)) {
     var q = (t.x.w.title + " " + (YSUF[PHASES.indexOf(t.x.p)] || "")).trim();
-    yt.push(ytLink(q, "Aula em vídeo", "pt"), ytLink(q, "Watch in English", "en"));
+    yt.push(vidSlot(t.x.w, "pt", q), vidSlot(t.x.w, "en", q));
   }
   yt.forEach(function (e) { row.appendChild(e.cloneNode(true)); });
   if (state.vid) watch.forEach(function (k) { var e = linkEl(k); if (e) row.appendChild(e); });

@@ -417,3 +417,5 @@ details.week.modw{border-left:3px solid var(--c);padding-left:10px}
   .upnext li small{display:none}
   .pdivider{padding:14px}
 }
+
+.vslot{display:inline-flex;align-items:center;gap:4px}.pin-btn{background:none;border:0;color:var(--mute);font:inherit;font-size:.74rem;text-decoration:underline;cursor:pointer;padding:2px 4px}.pin-btn:hover{color:var(--acc)}.lk.vid.pinned{background:var(--acc-soft)}.pin-form{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin:4px 0}.pin-form input{flex:1 1 220px;min-width:0}

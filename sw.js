@@ -1,5 +1,5 @@
 /* Órbita: funciona offline. Arquivos do app: rede primeiro, cache como reserva. */
-var CACHE = "orbita-v4";
+var CACHE = "orbita-v5";
 var CORE = ["./", "index.html", "assets/app.css", "assets/data.js", "assets/modules.js", "assets/videos.js", "assets/app.js", "assets/icon.svg", "manifest.webmanifest"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(CORE); })); self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
